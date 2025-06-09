@@ -6,6 +6,7 @@ pub struct YearlongCase {
 
 pub const CASES: &[YearlongCase] = &[
     YearlongCase { date: "2025-06-06", seed: 104005 },
+    YearlongCase { date: "2025-06-09", seed: 529449 },
 ];
 
 pub const fn case_count() -> usize {
