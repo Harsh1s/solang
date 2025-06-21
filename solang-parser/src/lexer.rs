@@ -596,6 +596,38 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn comment_loc(&self, start: usize, end: usize) -> Loc {
+        Loc::File(self.file_no, start, end)
+    }
+
+    fn comment_text(&self, start: usize, end: usize) -> String {
+        self.input[start..end].to_owned()
+    }
+
+    fn end_of_file_in_comment(&self, start: usize) -> LexicalError {
+        LexicalError::EndOfFileInComment(self.comment_loc(start, self.input.len()))
+    }
+
+    fn push_line_comment(&mut self, doc_comment: bool, start: usize, end: usize) {
+        let loc = self.comment_loc(start, end);
+        let text = self.comment_text(start, end);
+        if doc_comment {
+            self.comments.push(Comment::DocLine(loc, text));
+        } else {
+            self.comments.push(Comment::Line(loc, text));
+        }
+    }
+
+    fn push_block_comment(&mut self, doc_comment: bool, start: usize, end: usize) {
+        let loc = self.comment_loc(start, end);
+        let text = self.comment_text(start, end);
+        if doc_comment {
+            self.comments.push(Comment::DocBlock(loc, text));
+        } else {
+            self.comments.push(Comment::Block(loc, text));
+        }
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -914,17 +946,7 @@ impl<'input> Lexer<'input> {
                                 }
                             }
 
-                            if doc_comment {
-                                self.comments.push(Comment::DocLine(
-                                    Loc::File(self.file_no, start, last),
-                                    self.input[start..last].to_owned(),
-                                ));
-                            } else {
-                                self.comments.push(Comment::Line(
-                                    Loc::File(self.file_no, start, last),
-                                    self.input[start..last].to_owned(),
-                                ));
-                            }
+                            self.push_line_comment(doc_comment, start, last);
                         }
                         Some((_, '*')) => {
                             // multiline comment
@@ -943,27 +965,17 @@ impl<'input> Lexer<'input> {
                                     seen_star = ch == '*';
                                     last = i;
                                 } else {
-                                    self.errors.push(LexicalError::EndOfFileInComment(Loc::File(
-                                        self.file_no,
-                                        start,
-                                        self.input.len(),
-                                    )));
+                                    self.errors.push(self.end_of_file_in_comment(start));
                                     return None;
                                 }
                             }
 
                             // `/**/` is not a doc comment
-                            if doc_comment_start && last > start + 2 {
-                                self.comments.push(Comment::DocBlock(
-                                    Loc::File(self.file_no, start, last + 2),
-                                    self.input[start..last + 2].to_owned(),
-                                ));
-                            } else {
-                                self.comments.push(Comment::Block(
-                                    Loc::File(self.file_no, start, last + 2),
-                                    self.input[start..last + 2].to_owned(),
-                                ));
-                            }
+                            self.push_block_comment(
+                                doc_comment_start && last > start + 2,
+                                start,
+                                last + 2,
+                            );
                         }
                         _ => {
                             return Some((start, Token::Divide, start + 1));
