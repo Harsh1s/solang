@@ -246,6 +246,14 @@ impl<'a> FormatIterator<'a> {
             literal,
         }
     }
+
+    fn loc_with_offset(&self, offset: usize) -> pt::Loc {
+        let mut loc = self.loc;
+        if let pt::Loc::File(_, start, _) = &mut loc {
+            *start += offset;
+        }
+        loc
+    }
 }
 
 impl Iterator for FormatIterator<'_> {
@@ -253,13 +261,7 @@ impl Iterator for FormatIterator<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         if let Some((offset, ch)) = self.literal.next() {
-            let mut loc = self.loc;
-
-            if let pt::Loc::File(_, start, _) = &mut loc {
-                *start += offset;
-            }
-
-            return Some((loc, ch));
+            return Some((self.loc_with_offset(offset), ch));
         }
 
         if let Some(sl) = self.literals.next() {
@@ -267,13 +269,7 @@ impl Iterator for FormatIterator<'_> {
             self.literal = sl.string.char_indices();
 
             if let Some((offset, ch)) = self.literal.next() {
-                let mut loc = self.loc;
-
-                if let pt::Loc::File(_, start, _) = &mut loc {
-                    *start += offset;
-                }
-
-                return Some((loc, ch));
+                return Some((self.loc_with_offset(offset), ch));
             }
         }
 
