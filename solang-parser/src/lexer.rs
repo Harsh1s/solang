@@ -596,6 +596,21 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn token_or_assign(
+        &mut self,
+        start: usize,
+        token: Token<'input>,
+        assign_token: Token<'input>,
+    ) -> Spanned<'input> {
+        match self.chars.peek() {
+            Some((_, '=')) => {
+                self.chars.next();
+                (start, assign_token, start + 2)
+            }
+            _ => (start, token, start + 1),
+        }
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -1051,13 +1066,11 @@ impl<'input> Lexer<'input> {
                     };
                 }
                 Some((i, '^')) => {
-                    return match self.chars.peek() {
-                        Some((_, '=')) => {
-                            self.chars.next();
-                            Some((i, Token::BitwiseXorAssign, i + 2))
-                        }
-                        _ => Some((i, Token::BitwiseXor, i + 1)),
-                    };
+                    return Some(self.token_or_assign(
+                        i,
+                        Token::BitwiseXor,
+                        Token::BitwiseXorAssign,
+                    ));
                 }
                 Some((i, '+')) => {
                     return match self.chars.peek() {
@@ -1103,13 +1116,7 @@ impl<'input> Lexer<'input> {
                     };
                 }
                 Some((i, '%')) => {
-                    return match self.chars.peek() {
-                        Some((_, '=')) => {
-                            self.chars.next();
-                            Some((i, Token::ModuloAssign, i + 2))
-                        }
-                        _ => Some((i, Token::Modulo, i + 1)),
-                    };
+                    return Some(self.token_or_assign(i, Token::Modulo, Token::ModuloAssign));
                 }
                 Some((i, '<')) => {
                     return match self.chars.peek() {
