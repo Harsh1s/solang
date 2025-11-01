@@ -363,6 +363,12 @@ pub struct Lexer<'input> {
     pub errors: &'input mut Vec<LexicalError>,
 }
 
+enum PrefixedLiteralEnd {
+    Closed(usize),
+    InvalidCharacter(usize, char),
+    EndOfFile,
+}
+
 /// An error thrown by [Lexer].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[allow(missing_docs)]
@@ -764,6 +770,32 @@ impl<'input> Lexer<'input> {
         ))
     }
 
+    fn prefixed_literal_end<F>(
+        &mut self,
+        quote_char: char,
+        mut is_valid_char: F,
+    ) -> PrefixedLiteralEnd
+    where
+        F: FnMut(char) -> bool,
+    {
+        for (i, ch) in &mut self.chars {
+            if ch == quote_char {
+                return PrefixedLiteralEnd::Closed(i);
+            }
+
+            if !is_valid_char(ch) {
+                for (_, ch) in &mut self.chars {
+                    if ch == quote_char {
+                        break;
+                    }
+                }
+                return PrefixedLiteralEnd::InvalidCharacter(i, ch);
+            }
+        }
+
+        PrefixedLiteralEnd::EndOfFile
+    }
+
     fn next(&mut self) -> Option<Spanned<'input>> {
         'toplevel: loop {
             match self.chars.next() {
@@ -793,23 +825,17 @@ impl<'input> Lexer<'input> {
 
                                 self.chars.next();
 
-                                for (i, ch) in &mut self.chars {
-                                    if ch == quote_char {
+                                match self.prefixed_literal_end(quote_char, |ch| {
+                                    ch.is_ascii_hexdigit() || ch == '_'
+                                }) {
+                                    PrefixedLiteralEnd::Closed(i) => {
                                         return Some((
                                             start,
                                             Token::HexLiteral(&self.input[start..=i]),
                                             i + 1,
                                         ));
                                     }
-
-                                    if !ch.is_ascii_hexdigit() && ch != '_' {
-                                        // Eat up the remainer of the string
-                                        for (_, ch) in &mut self.chars {
-                                            if ch == quote_char {
-                                                break;
-                                            }
-                                        }
-
+                                    PrefixedLiteralEnd::InvalidCharacter(i, ch) => {
                                         self.errors.push(
                                             LexicalError::InvalidCharacterInHexLiteral(
                                                 Loc::File(self.file_no, i, i + 1),
@@ -818,14 +844,13 @@ impl<'input> Lexer<'input> {
                                         );
                                         continue 'toplevel;
                                     }
+                                    PrefixedLiteralEnd::EndOfFile => {
+                                        self.errors.push(LexicalError::EndOfFileInString(
+                                            Loc::File(self.file_no, start, self.input.len()),
+                                        ));
+                                        return None;
+                                    }
                                 }
-
-                                self.errors.push(LexicalError::EndOfFileInString(Loc::File(
-                                    self.file_no,
-                                    start,
-                                    self.input.len(),
-                                )));
-                                return None;
                             }
                             _ => (),
                         }
@@ -838,22 +863,22 @@ impl<'input> Lexer<'input> {
 
                                 self.chars.next();
 
-                                for (i, ch) in &mut self.chars {
-                                    if ch == quote_char {
+                                match self.prefixed_literal_end(quote_char, |_| true) {
+                                    PrefixedLiteralEnd::Closed(i) => {
                                         return Some((
                                             start,
                                             Token::AddressLiteral(&self.input[start..=i]),
                                             i + 1,
                                         ));
                                     }
+                                    PrefixedLiteralEnd::InvalidCharacter(_, _) => unreachable!(),
+                                    PrefixedLiteralEnd::EndOfFile => {
+                                        self.errors.push(LexicalError::EndOfFileInString(
+                                            Loc::File(self.file_no, start, self.input.len()),
+                                        ));
+                                        return None;
+                                    }
                                 }
-
-                                self.errors.push(LexicalError::EndOfFileInString(Loc::File(
-                                    self.file_no,
-                                    start,
-                                    self.input.len(),
-                                )));
-                                return None;
                             }
                             _ => (),
                         }
