@@ -596,6 +596,33 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn shift_or_compare(
+        &mut self,
+        start: usize,
+        shift_char: char,
+        shift_token: Token<'input>,
+        shift_assign_token: Token<'input>,
+        compare_token: Token<'input>,
+        compare_assign_token: Token<'input>,
+    ) -> Spanned<'input> {
+        match self.chars.peek() {
+            Some((_, ch)) if *ch == shift_char => {
+                self.chars.next();
+                if let Some((_, '=')) = self.chars.peek() {
+                    self.chars.next();
+                    (start, shift_assign_token, start + 3)
+                } else {
+                    (start, shift_token, start + 2)
+                }
+            }
+            Some((_, '=')) => {
+                self.chars.next();
+                (start, compare_assign_token, start + 2)
+            }
+            _ => (start, compare_token, start + 1),
+        }
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -1112,40 +1139,24 @@ impl<'input> Lexer<'input> {
                     };
                 }
                 Some((i, '<')) => {
-                    return match self.chars.peek() {
-                        Some((_, '<')) => {
-                            self.chars.next();
-                            if let Some((_, '=')) = self.chars.peek() {
-                                self.chars.next();
-                                Some((i, Token::ShiftLeftAssign, i + 3))
-                            } else {
-                                Some((i, Token::ShiftLeft, i + 2))
-                            }
-                        }
-                        Some((_, '=')) => {
-                            self.chars.next();
-                            Some((i, Token::LessEqual, i + 2))
-                        }
-                        _ => Some((i, Token::Less, i + 1)),
-                    };
+                    return Some(self.shift_or_compare(
+                        i,
+                        '<',
+                        Token::ShiftLeft,
+                        Token::ShiftLeftAssign,
+                        Token::Less,
+                        Token::LessEqual,
+                    ));
                 }
                 Some((i, '>')) => {
-                    return match self.chars.peek() {
-                        Some((_, '>')) => {
-                            self.chars.next();
-                            if let Some((_, '=')) = self.chars.peek() {
-                                self.chars.next();
-                                Some((i, Token::ShiftRightAssign, i + 3))
-                            } else {
-                                Some((i, Token::ShiftRight, i + 2))
-                            }
-                        }
-                        Some((_, '=')) => {
-                            self.chars.next();
-                            Some((i, Token::MoreEqual, i + 2))
-                        }
-                        _ => Some((i, Token::More, i + 1)),
-                    };
+                    return Some(self.shift_or_compare(
+                        i,
+                        '>',
+                        Token::ShiftRight,
+                        Token::ShiftRightAssign,
+                        Token::More,
+                        Token::MoreEqual,
+                    ));
                 }
                 Some((i, '.')) => {
                     if let Some((_, a)) = self.chars.peek() {
