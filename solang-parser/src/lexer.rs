@@ -596,6 +596,18 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn missing_number(&self, start: usize) -> LexicalError {
+        LexicalError::MissingNumber(Loc::File(self.file_no, start, start + 1))
+    }
+
+    fn end_of_file_in_hex(&self, start: usize) -> LexicalError {
+        LexicalError::EndofFileInHex(Loc::File(self.file_no, start, self.input.len()))
+    }
+
+    fn missing_exponent(&self, start: usize) -> LexicalError {
+        LexicalError::MissingExponent(Loc::File(self.file_no, start, self.input.len()))
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -606,18 +618,10 @@ impl<'input> Lexer<'input> {
                 let mut end = match self.chars.next() {
                     Some((end, ch)) if ch.is_ascii_hexdigit() => end,
                     Some((..)) => {
-                        return Err(LexicalError::MissingNumber(Loc::File(
-                            self.file_no,
-                            start,
-                            start + 1,
-                        )));
+                        return Err(self.missing_number(start));
                     }
                     None => {
-                        return Err(LexicalError::EndofFileInHex(Loc::File(
-                            self.file_no,
-                            start,
-                            self.input.len(),
-                        )));
+                        return Err(self.end_of_file_in_hex(start));
                     }
                 };
 
@@ -700,11 +704,7 @@ impl<'input> Lexer<'input> {
             }
 
             if exp_start > end {
-                return Err(LexicalError::MissingExponent(Loc::File(
-                    self.file_no,
-                    start,
-                    self.input.len(),
-                )));
+                return Err(self.missing_exponent(start));
             }
         }
 
