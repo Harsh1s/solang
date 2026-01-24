@@ -133,7 +133,7 @@ fn convert_diagnostic(
     msg: &Diagnostic,
     file_id: &HashMap<usize, usize>,
 ) -> diagnostic::Diagnostic<usize> {
-    let diagnostic = diagnostic::Diagnostic::new(match msg.level {
+    let mut diagnostic = diagnostic::Diagnostic::new(match msg.level {
         Level::Debug => diagnostic::Severity::Help,
         Level::Info => diagnostic::Severity::Note,
         Level::Error => diagnostic::Severity::Error,
@@ -142,6 +142,7 @@ fn convert_diagnostic(
     .with_message(msg.message.to_owned());
 
     let mut labels = Vec::new();
+    let mut notes = Vec::new();
 
     if let Loc::File(file_no, start, end) = msg.loc {
         labels.push(diagnostic::Label::primary(file_id[&file_no], start..end));
@@ -154,14 +155,45 @@ fn convert_diagnostic(
                     .with_message(note.message.to_owned()),
             );
         } else {
-            unreachable!("note without file position");
+            notes.push(note.message.to_owned());
         }
+    }
+
+    if !notes.is_empty() {
+        diagnostic = diagnostic.with_notes(notes);
     }
 
     if labels.is_empty() {
         diagnostic
     } else {
         diagnostic.with_labels(labels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::convert_diagnostic;
+    use crate::sema::ast::{Diagnostic, ErrorType, Level, Note};
+    use solang_parser::pt::Loc;
+    use std::collections::HashMap;
+
+    #[test]
+    fn diagnostic_supports_notes_without_file_locations() {
+        let diagnostic = Diagnostic {
+            loc: Loc::Builtin,
+            level: Level::Warning,
+            ty: ErrorType::Warning,
+            message: "chain_extension is already defined as a function".to_string(),
+            notes: vec![Note {
+                loc: Loc::Builtin,
+                message: "previous definition is built in".to_string(),
+            }],
+        };
+
+        let converted = convert_diagnostic(&diagnostic, &HashMap::new());
+
+        assert!(converted.labels.is_empty());
+        assert_eq!(converted.notes, vec!["previous definition is built in"]);
     }
 }
 
