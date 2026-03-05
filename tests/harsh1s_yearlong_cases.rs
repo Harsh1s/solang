@@ -43,6 +43,7 @@ pub const CASES: &[YearlongCase] = &[
     YearlongCase { date: "2026-02-14", seed: 594671 },
     YearlongCase { date: "2026-02-15", seed: 793060 },
     YearlongCase { date: "2026-02-28", seed: 705991 },
+    YearlongCase { date: "2026-03-05", seed: 178202 },
 ];
 
 pub const fn case_count() -> usize {
