@@ -193,11 +193,20 @@ impl Display for pt::IdentifierPath {
     }
 }
 
+fn fmt_named_value<T: Display, U: Display>(
+    f: &mut Formatter<'_>,
+    name: &T,
+    separator: &str,
+    value: &U,
+) -> Result {
+    name.fmt(f)?;
+    f.write_str(separator)?;
+    value.fmt(f)
+}
+
 impl Display for pt::NamedArgument {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        self.name.fmt(f)?;
-        f.write_str(": ")?;
-        self.expr.fmt(f)
+        fmt_named_value(f, &self.name, ": ", &self.expr)
     }
 }
 
@@ -272,9 +281,10 @@ impl Display for pt::Using {
 
 impl Display for pt::UsingFunction {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        self.path.fmt(f)?;
-        write_opt!(f, " as ", &self.oper);
-        Ok(())
+        match &self.oper {
+            Some(operator) => fmt_named_value(f, &self.path, " as ", operator),
+            None => self.path.fmt(f),
+        }
     }
 }
 
