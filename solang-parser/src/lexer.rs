@@ -596,6 +596,10 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn end_of_file_in_string(&self, start: usize) -> LexicalError {
+        LexicalError::EndOfFileInString(Loc::File(self.file_no, start, self.input.len()))
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -749,11 +753,7 @@ impl<'input> Lexer<'input> {
                     last_was_escape = false;
                 }
             } else {
-                return Err(LexicalError::EndOfFileInString(Loc::File(
-                    self.file_no,
-                    token_start,
-                    self.input.len(),
-                )));
+                return Err(self.end_of_file_in_string(token_start));
             }
         }
 
@@ -820,11 +820,7 @@ impl<'input> Lexer<'input> {
                                     }
                                 }
 
-                                self.errors.push(LexicalError::EndOfFileInString(Loc::File(
-                                    self.file_no,
-                                    start,
-                                    self.input.len(),
-                                )));
+                                self.errors.push(self.end_of_file_in_string(start));
                                 return None;
                             }
                             _ => (),
@@ -848,11 +844,7 @@ impl<'input> Lexer<'input> {
                                     }
                                 }
 
-                                self.errors.push(LexicalError::EndOfFileInString(Loc::File(
-                                    self.file_no,
-                                    start,
-                                    self.input.len(),
-                                )));
+                                self.errors.push(self.end_of_file_in_string(start));
                                 return None;
                             }
                             _ => (),
