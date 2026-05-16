@@ -596,6 +596,40 @@ impl<'input> Lexer<'input> {
         }
     }
 
+    fn missing_number(&self, start: usize) -> LexicalError {
+        LexicalError::MissingNumber(Loc::File(self.file_no, start, start + 1))
+    }
+
+    fn end_of_file_in_hex(&self, start: usize) -> LexicalError {
+        LexicalError::EndofFileInHex(Loc::File(self.file_no, start, self.input.len()))
+    }
+
+    fn missing_exponent(&self, start: usize) -> LexicalError {
+        LexicalError::MissingExponent(Loc::File(self.file_no, start, self.input.len()))
+    }
+
+    fn consume_number_tail(&mut self, mut end: usize) -> usize {
+        while let Some((i, ch)) = self.chars.peek() {
+            if !ch.is_ascii_digit() && *ch != '_' {
+                break;
+            }
+            end = *i;
+            self.chars.next();
+        }
+        end
+    }
+
+    fn consume_hex_number_tail(&mut self, mut end: usize) -> usize {
+        while let Some((i, ch)) = self.chars.peek() {
+            if !ch.is_ascii_hexdigit() && *ch != '_' {
+                break;
+            }
+            end = *i;
+            self.chars.next();
+        }
+        end
+    }
+
     fn parse_number(&mut self, mut start: usize, ch: char) -> Result<'input> {
         let mut is_rational = false;
         if ch == '0' {
@@ -606,28 +640,14 @@ impl<'input> Lexer<'input> {
                 let mut end = match self.chars.next() {
                     Some((end, ch)) if ch.is_ascii_hexdigit() => end,
                     Some((..)) => {
-                        return Err(LexicalError::MissingNumber(Loc::File(
-                            self.file_no,
-                            start,
-                            start + 1,
-                        )));
+                        return Err(self.missing_number(start));
                     }
                     None => {
-                        return Err(LexicalError::EndofFileInHex(Loc::File(
-                            self.file_no,
-                            start,
-                            self.input.len(),
-                        )));
+                        return Err(self.end_of_file_in_hex(start));
                     }
                 };
 
-                while let Some((i, ch)) = self.chars.peek() {
-                    if !ch.is_ascii_hexdigit() && *ch != '_' {
-                        break;
-                    }
-                    end = *i;
-                    self.chars.next();
-                }
+                end = self.consume_hex_number_tail(end);
 
                 return Ok((start, Token::HexNumber(&self.input[start..=end]), end + 1));
             }
@@ -638,14 +658,7 @@ impl<'input> Lexer<'input> {
             start -= 1;
         }
 
-        let mut end = start;
-        while let Some((i, ch)) = self.chars.peek() {
-            if !ch.is_ascii_digit() && *ch != '_' {
-                break;
-            }
-            end = *i;
-            self.chars.next();
-        }
+        let mut end = self.consume_number_tail(start);
 
         if self.parse_semver {
             let integer = &self.input[start..=end];
@@ -669,14 +682,8 @@ impl<'input> Lexer<'input> {
                     rational_end = *i;
                     is_rational = true;
                     self.chars.next(); // advance over '.'
-                    while let Some((i, ch)) = self.chars.peek() {
-                        if !ch.is_ascii_digit() && *ch != '_' {
-                            break;
-                        }
-                        rational_end = *i;
-                        end = *i;
-                        self.chars.next();
-                    }
+                    rational_end = self.consume_number_tail(rational_end);
+                    end = rational_end;
                 }
             }
         }
@@ -691,20 +698,10 @@ impl<'input> Lexer<'input> {
             while matches!(self.chars.peek(), Some((_, '-'))) {
                 self.chars.next();
             }
-            while let Some((i, ch)) = self.chars.peek() {
-                if !ch.is_ascii_digit() && *ch != '_' {
-                    break;
-                }
-                end = *i;
-                self.chars.next();
-            }
+            end = self.consume_number_tail(end);
 
             if exp_start > end {
-                return Err(LexicalError::MissingExponent(Loc::File(
-                    self.file_no,
-                    start,
-                    self.input.len(),
-                )));
+                return Err(self.missing_exponent(start));
             }
         }
 
